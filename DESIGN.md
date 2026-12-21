@@ -9,8 +9,8 @@ How many output tokens per joule does local LLM inference get on an Apple M4
 (32 GB unified memory), and how much does the answer depend on (a) the runtime,
 (b) model size and quantisation, and (c) *how you measure power*?
 
-Headline metric: **decode tokens per joule at the wall, idle-subtracted**.
-Reported alongside: prefill tokens/J, tokens/s, and J/token from `powermetrics`.
+Headline metric (D5): **gross wall energy, as prefill tokens/J and decode tokens/J**.
+Reported alongside: tokens/s, idle baseline, and the same metrics from `powermetrics`.
 
 ## What gets measured
 

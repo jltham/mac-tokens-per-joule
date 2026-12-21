@@ -30,3 +30,28 @@ Jin Lin's; Claude proposes options and pushback.
   separately as "cost of the convenience layer", with its backend pinned and
   recorded in the manifest.
 - **Reasoning (Jin Lin):** _to fill in_
+
+## D4. Quantisation: each engine's default 4-bit — 2026-12-21
+
+- **Decision:** use the 4-bit format each engine ships by default (e.g. MLX
+  4-bit group 64, GGUF Q4_K_M), not a bits-per-weight match.
+- **Consequence:** engines do slightly different amounts of work. Report
+  effective bits per weight and model file size per cell so readers can see it.
+- **Reasoning (Jin Lin):** _to fill in_
+
+## D5. Headline metric: gross energy, split prefill / decode — 2026-12-21
+
+- **Decision:** lead with gross wall energy (what the bill sees), reported
+  separately as prefill tokens/J and decode tokens/J.
+- **Still recorded:** idle baseline before/after each cell, so a net figure can
+  be derived later, but it is not the headline.
+- **Reasoning (Jin Lin):** _to fill in_
+
+## D6. Full matrix, ~15 h of runs — 2026-12-21
+
+- **Decision:** keep the full matrix (engines × ~5 model sizes × quants ×
+  concurrency 1/2/4/8 × ≥5 repeats).
+- **Implication:** cannot run in one sitting. Harness must be resumable, run
+  cells in randomised order across sessions, and log ambient/thermal state
+  so between-session drift is visible.
+- **Reasoning (Jin Lin):** _to fill in_

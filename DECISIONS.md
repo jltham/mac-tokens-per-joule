@@ -55,3 +55,13 @@ Jin Lin's; Claude proposes options and pushback.
   cells in randomised order across sessions, and log ambient/thermal state
   so between-session drift is visible.
 - **Reasoning (Jin Lin):** _to fill in_
+
+## D7. Engines: mlx-lm, llama.cpp, vllm-metal; Ollama as wrapper — 2026-12-21
+
+- **Decision:** three engines plus Ollama for the wrapper-cost result. Anemll
+  (Neural Engine) left as an optional stretch.
+- **Reasoning (Jin Lin):** "Apple's own engine is important, together with
+  llama.cpp. vLLM is commonplace with NVIDIA GPUs, so it will be worthy to see
+  how they fare on Mac."
+- **Note:** vllm-metal is the only engine built for continuous batching, so the
+  concurrency sweep is where it should differ most from the other two.

@@ -63,7 +63,7 @@ and both the gross and net numbers are kept.
 
 Models: ~1B, ~3-4B, ~7-8B, ~14B, maybe ~30B MoE at 4-bit.
 Quants: 4-bit for all; 8-bit and bf16 where they fit.
-Runtimes: MLX (`mlx_lm.server`), llama.cpp (`llama-server`), Ollama.
+Engines: MLX (`mlx_lm.server`), llama.cpp (`llama-server`) + candidates in D3 follow-up. Wrapper: Ollama (backend pinned).
 
 ## Known traps
 

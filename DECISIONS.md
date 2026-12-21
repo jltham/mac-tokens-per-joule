@@ -96,3 +96,8 @@ Jin Lin's; Claude proposes options and pushback.
   are banned with logit_bias instead. Ollama's API has none of the three, so
   its output length cannot be forced: short outputs are counted and
   reported rather than excluded, and this is stated as a limitation.
+
+## D10. Keep Ollama, state unforced output length as a limitation — 2026-12-21
+
+- **Decision (Jin Lin):** keep Ollama and write its lack of output-length
+  control up as a limitation, rather than dropping it. See DESIGN.md › Limitations.

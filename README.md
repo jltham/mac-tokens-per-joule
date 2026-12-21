@@ -4,7 +4,7 @@ How many tokens per joule does local LLM inference get on an Apple M4 MacBook
 (32 GB), across inference engines, model sizes and quantisations? Measured at
 the wall with a smart plug and on-die with `powermetrics`, side by side.
 
-Status: design settled (see [DESIGN.md](DESIGN.md), [DECISIONS.md](DECISIONS.md)),
+Status: design settled (see [DESIGN.md](DESIGN.md), incl. Limitations, and [DECISIONS.md](DECISIONS.md)),
 harness in progress. AI-use notes: [AI_LOG.md](AI_LOG.md).
 
 ## Harness so far

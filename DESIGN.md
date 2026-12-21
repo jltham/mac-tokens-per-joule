@@ -83,3 +83,13 @@ Engines (D7): mlx-lm (`mlx_lm.server`), llama.cpp (`llama-server`), vllm-metal (
 - **Unit of randomisation = one model load** (engine × model × repeat), so a
   repeat includes load variance. 4 engines × 5 models × 5 repeats = 100 loads
   at ~15-20 min each (9 load points + idle + load) ≈ 25-30 h of runs.
+
+## Limitations
+
+- **Ollama output length cannot be forced.** Its API accepts none of
+  `ignore_eos`, `min_tokens` or `logit_bias`, so a request can end at EOS
+  before the requested output length. Ollama is kept in the comparison
+  (decision D10); every short output is counted and reported per load point,
+  tokens/J uses the tokens actually generated, and Ollama's output-sweep and
+  prefill/decode-split results are marked as not strictly comparable with
+  the three engines that do force length.

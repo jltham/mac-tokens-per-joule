@@ -15,8 +15,11 @@
    `<you> ALL=(root) NOPASSWD: /usr/bin/powermetrics`
 4. **Engines.** `pip install mlx-lm vllm-metal`, `brew install llama.cpp ollama`.
    Record versions; the harness also records them per block.
-5. **Models.** Download every model in `configs/m4.toml` before the campaign, so
-   downloads never land inside a measured window.
+5. **Models.** `cp configs/m4.example.toml configs/m4.toml`, then download every
+   model before the campaign so downloads never land in a measured window
+   (`huggingface-cli download <id>`, `ollama pull qwen3:8b`, and one
+   `llama-server -hf <id>` start each). Check token-exact prompts work:
+   `python -c "from mtpj.synth import HFTok, make_prompt; t=HFTok('Qwen/Qwen3-8B'); print(make_prompt(t, 8192, 1)[1])"` prints 8192.
 6. `pip install -e '.[dev]' && pytest` (≈1 min).
 
 ## Before every sitting

@@ -68,3 +68,15 @@ def test_parse_shelly():
     r = parse_status({"id": 0, "apower": 23.4, "voltage": 231.2, "current": 0.15,
                       "aenergy": {"total": 1234.5, "by_minute": [1, 2, 3]}})
     assert r["watts"] == 23.4 and r["energy_wh_total"] == 1234.5
+
+
+def test_prefill_decode_split_recovers_known_costs():
+    from mtpj.report import split_prefill_decode
+    a, b, c = 2.0, 0.01, 0.2  # J fixed, J/input token, J/output token
+    pts = [(128, 256), (512, 256), (2048, 256), (8192, 256), (512, 64), (512, 1024)]
+    rows = [{"concurrency": 1, "excluded": "", "isl": i, "osl": o, "j_per_request_wall": a + b * i + c * o}
+            for i, o in pts]
+    s = split_prefill_decode(rows)
+    assert s["input_tokens_per_j"] == pytest.approx(100.0)
+    assert s["output_tokens_per_j"] == pytest.approx(5.0)
+    assert s["max_abs_resid_pct"] < 1e-6

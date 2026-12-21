@@ -1,2 +1,0 @@
-Write a long, detailed technical essay on how to measure the energy efficiency of a computer system. Cover instruments, sampling, thermal effects, baselines, variance and reporting. Do not stop early.
-

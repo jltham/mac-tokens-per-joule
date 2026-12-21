@@ -14,7 +14,8 @@ harness in progress. AI-use notes: [AI_LOG.md](AI_LOG.md).
 - `mtpj/client.py` — one streaming client for all OpenAI-compatible engine servers
 - `mtpj/engines.py`, `mtpj/workload.py`, `mtpj/campaign.py` — resumable, randomised campaign
 - `mtpj/report.py` — tidy CSV + median/IQR summary with explicit exclusions
-- `configs/m4.example.toml`, `prompts/` — matrix and fixed prompt set
+- `mtpj/synth.py` — token-exact, unique random prompts (D9)
+- `configs/m4.example.toml` — Qwen3 matrix and per-engine flags
 - [RUNBOOK.md](RUNBOOK.md) — how to run it on the Mac
 
 ```

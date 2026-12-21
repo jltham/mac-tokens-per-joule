@@ -25,6 +25,7 @@ class EngineSpec:
     env: dict[str, str] = field(default_factory=dict)
     served_model: str = "{model}"  # name to put in the request's "model" field
     extra_body: dict = field(default_factory=dict)
+    forced_length: bool = True    # False: engine can't force output length (e.g. Ollama)
 
 
 class EngineServer:

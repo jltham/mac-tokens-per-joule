@@ -3,7 +3,7 @@ name = "mtpj"
 version = "0.1.0"
 description = "Tokens per joule for local LLM inference on Apple Silicon, at the wall and on-die"
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.27"]
+dependencies = ["httpx>=0.27", "tokenizers>=0.20"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

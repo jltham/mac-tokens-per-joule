@@ -5,28 +5,33 @@ import sys
 import time
 from pathlib import Path
 
-from mtpj.campaign import Campaign
+import pytest
+
+from mtpj.campaign import Campaign, check_no_speculative
+from tests.fake_tok import FakeTok
 
 HERE = Path(__file__).parent
 
 
 def test_campaign_end_to_end(tmp_path):
-    (tmp_path / "p.txt").write_text("hello " * 50)
-    (tmp_path / "d.txt").write_text("go")
     cfg = tmp_path / "c.toml"
     cfg.write_text(f"""
 [run]
 seed = 1
 repeats = 2
-concurrency = [1, 2]
+tokenizer = "fake"
 ctx = 512
 idle_seconds = 1.5
-prefill_seconds = 1.5
-decode_seconds = 1.5
-decode_max_tokens = 20
-[prompts]
-prefill_file = "p.txt"
-decode_file = "d.txt"
+point_seconds = 0.6
+min_requests = 2
+prompt_pool_size = 4
+warmup_max_requests = 3
+[run.sweep]
+isl = [16, 64, 128]
+osl_fixed = 8
+osl = [4, 8]
+isl_fixed = 16
+concurrency = [1, 2]
 [wall]
 host = "127.0.0.1:18999"
 interval_s = 0.2
@@ -38,7 +43,7 @@ models = [{{ label = "tiny", id = "fake", size_b = 0.1, quant = "none" }}]
     plug = subprocess.Popen([sys.executable, str(HERE / "fake_server.py"), "18999"])
     try:
         time.sleep(0.5)
-        c = Campaign(cfg, tmp_path / "out", powermetrics=False, battery=False)
+        c = Campaign(cfg, tmp_path / "out", powermetrics=False, battery=False, tokenizer=FakeTok())
         assert len(c.plan()) == 2
         c.run(max_blocks=1)
         assert len(c.pending()) == 1  # resumable: one block left
@@ -50,12 +55,16 @@ models = [{{ label = "tiny", id = "fake", size_b = 0.1, quant = "none" }}]
     assert len(res) == 2
     for r in res:
         assert "error" not in r
-        assert [p["phase"] for p in r["phases"]].count("decode") == 2
-        for p in r["phases"]:
-            assert p["n_errors"] == 0 and p["tokens"] > 0
+        # (16,8,1) (64,8,1) (16,4,1) (16,8,2): anchor deduplicated
+        assert sorted((p["isl"], p["osl"], p["concurrency"]) for p in r["points"]) == \
+            [(16, 4, 1), (16, 8, 1), (16, 8, 2), (64, 8, 1), (128, 8, 1)]
+        for p in r["points"]:
+            assert p["n_errors"] == 0 and p["isl_mismatch"] == 0 and p["short_outputs"] == 0
+            assert p["prompt_tokens"] == p["isl"] * p["n_requests"]
+            assert p["completion_tokens"] == p["osl"] * p["n_requests"]
             # constant 20 W fake plug -> mean wall power must come back as 20 W
             assert abs(p["wall_mean_w"] - 20.0) < 1e-6
-            assert p["tokens_per_j_wall"] > 0
+            assert p["output_tokens_per_j_wall"] > 0
         assert abs(r["windows"]["idle_before"]["wall_mean_w"] - 20.0) < 1e-6
 
 
@@ -65,6 +74,13 @@ def test_report_runs_on_smoke_output(tmp_path, capsys):
     capsys.readouterr()  # drop campaign progress output
     main(tmp_path / "out")
     out = capsys.readouterr().out.strip().splitlines()
-    assert out[0].startswith("engine,label")
-    assert len(out) == 1 + 4  # prefill/decode x conc 1/2
-    assert (tmp_path / "out" / "phases.csv").exists()
+    assert out[0].startswith("## per point")
+    assert len([l for l in out if l.startswith("fake,")]) == 5 + 1  # 5 points + 1 split row (wall)
+    assert (tmp_path / "out" / "points.csv").exists()
+
+
+def test_speculative_flags_refused():
+    for cmd in ["llama-server -m x -md draft.gguf", "mlx_lm.server --draft-model y", "vllm serve m --speculative-config {}"]:
+        with pytest.raises(ValueError):
+            check_no_speculative(cmd)
+    check_no_speculative("llama-server -m x -ngl 99")

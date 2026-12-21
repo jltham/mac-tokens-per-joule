@@ -1,26 +1,30 @@
-"""Prefill and decode blocks at a given concurrency, for a fixed minimum duration.
+"""One load point = (input length, output length, concurrency) (D9).
 
-Each block keeps `concurrency` requests in flight until `min_seconds` have
-passed (plugs sample at ~1 Hz, so short blocks are noise), then lets in-flight
-requests finish. The energy window is first send -> last completion.
+Keeps `concurrency` requests in flight until both `min_seconds` have passed
+(plugs sample at ~1 Hz) and `min_requests` have been sent, then lets in-flight
+requests finish. Energy window = first send -> last completion.
+Output length is forced with max_tokens + min_tokens + ignore_eos (or a
+logit_bias on EOS where an engine lacks those); short outputs are counted.
 """
 from __future__ import annotations
 
-import itertools
 import threading
 import time
 from dataclasses import dataclass
 
 from .client import RequestResult, complete
+from .synth import PromptPool
 
 
 @dataclass
-class BlockResult:
-    phase: str
+class PointResult:
+    isl: int
+    osl: int
     concurrency: int
     start: float
     end: float
     requests: list[RequestResult]
+    inline_prompts: int = 0
 
     @property
     def ok(self) -> list[RequestResult]:
@@ -34,23 +38,39 @@ class BlockResult:
     def completion_tokens(self) -> int:
         return sum(r.completion_tokens or 0 for r in self.ok)
 
+    @property
+    def short_outputs(self) -> int:
+        return sum(1 for r in self.ok if (r.completion_tokens or 0) < self.osl)
 
-def run_block(base_url, model, phase, prompt, max_tokens, concurrency, min_seconds, extra_body=None):
+
+def length_controls(osl: int, extra_body: dict | None) -> dict:
+    body = {"min_tokens": osl, "ignore_eos": True}
+    body.update(extra_body or {})
+    return body
+
+
+def run_point(base_url, model, pool: PromptPool, isl, osl, concurrency, min_seconds, min_requests,
+              extra_body=None) -> PointResult:
     results: list[RequestResult] = []
     lock = threading.Lock()
-    counter = itertools.count()
+    sent = [0]
     start = time.monotonic()
     deadline = start + min_seconds
+    body = length_controls(osl, extra_body)
 
     def worker():
-        while time.monotonic() < deadline:
-            # unique first line defeats prefix caching, so every prefill is real work
-            r = complete(base_url, model, f"[req {phase}-{next(counter)}-{time.time_ns()}]\n{prompt}",
-                         max_tokens, extra_body=extra_body)
+        while True:
+            with lock:
+                if time.monotonic() >= deadline and sent[0] >= min_requests:
+                    return
+                sent[0] += 1
+                text, n = pool.next()
+            r = complete(base_url, model, text, osl, extra_body=body)
+            r.extra["isl_local"] = n
             with lock:
                 results.append(r)
             if r.error:
-                time.sleep(1)  # don't spin on a dead server
+                time.sleep(1)
 
     threads = [threading.Thread(target=worker) for _ in range(concurrency)]
     for t in threads:
@@ -58,16 +78,18 @@ def run_block(base_url, model, phase, prompt, max_tokens, concurrency, min_secon
     for t in threads:
         t.join()
     end = max((r.t_done for r in results), default=time.monotonic())
-    return BlockResult(phase, concurrency, start, end, results)
+    return PointResult(isl, osl, concurrency, start, end, results, pool.inline_generated)
 
 
-def warm_up(base_url, model, prompt, max_tokens, *, cv_target=0.03, window=3, max_requests=12, extra_body=None):
-    """Repeat single decode requests until the last `window` tok/s values have
-    coefficient of variation < cv_target. Returns (requests, reached_steady_state)."""
+def warm_up(base_url, model, pool: PromptPool, osl, *, cv_target=0.03, window=3, max_requests=12,
+            extra_body=None):
+    """Single requests until the last `window` decode rates have CV < cv_target."""
     rates: list[float] = []
     reqs = []
+    body = length_controls(osl, extra_body)
     for _ in range(max_requests):
-        r = complete(base_url, model, prompt, max_tokens, extra_body=extra_body)
+        text, _ = pool.next()
+        r = complete(base_url, model, text, osl, extra_body=body)
         reqs.append(r)
         if r.error or not r.completion_tokens or r.t_first_token is None:
             continue

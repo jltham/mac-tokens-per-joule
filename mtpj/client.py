@@ -34,7 +34,6 @@ def complete(
     prompt: str,
     max_tokens: int,
     *,
-    ignore_eos: bool = True,
     timeout_s: float = 600,
     extra_body: dict | None = None,
 ) -> RequestResult:
@@ -46,9 +45,7 @@ def complete(
         "seed": 0,
         "stream": True,
         "stream_options": {"include_usage": True},
-        # Fixed output length so decode work is identical across engines.
-        # Engines spell this differently; unknown keys are ignored by most.
-        "ignore_eos": ignore_eos,
+        # length controls (min_tokens / ignore_eos / logit_bias) come in extra_body
         **(extra_body or {}),
     }
     t_send = time.monotonic()

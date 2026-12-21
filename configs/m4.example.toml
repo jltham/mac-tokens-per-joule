@@ -1,60 +1,91 @@
-# Copy to configs/m4.toml and fill in. Paths in [prompts] are relative to this file's dir.
-# Model choice is still an open decision (D8) — the ids below are placeholders.
+# Copy to configs/m4.toml and adjust. Qwen3 family (D8), each engine's default 4-bit (D4).
+# Verify every model id resolves on the Mac before a campaign (RUNBOOK step 5).
 
 [run]
 seed = 20261221
 repeats = 5
-concurrency = [1, 2, 4, 8]
-ctx = 4096
+tokenizer = "Qwen/Qwen3-8B"      # all Qwen3 sizes share this tokenizer
+ctx = 10240                      # >= max ISL + max OSL
 idle_seconds = 60
-prefill_seconds = 30
-decode_seconds = 60
-decode_max_tokens = 512
+point_seconds = 60               # min wall time per load point (plug samples ~1 Hz)
+min_requests = 3                 # ...and at least this many requests
+prompt_pool_size = 48            # prompts pre-generated per point per stream
+warmup_max_requests = 12
 powermetrics_interval_ms = 200
 
-[prompts]
-prefill_file = "../prompts/prefill_v1.txt"
-decode_file = "../prompts/decode_v1.txt"
+# D9: input and output lengths scale independently.
+[run.sweep]
+isl = [128, 512, 2048, 8192]     # input sweep, output held at osl_fixed
+osl_fixed = 256
+osl = [64, 256, 1024]            # output sweep, input held at isl_fixed
+isl_fixed = 512
+concurrency = [1, 2, 4, 8]       # at the anchor point (isl_fixed, osl_fixed)
 
 [wall]
-host = "192.168.1.50"      # Shelly plug IP on your LAN
+host = "192.168.1.50"            # Shelly plug IP on your LAN
 interval_s = 1.0
 
-# Prefix/prompt caching is OFF everywhere: every request also gets a unique
-# first line, otherwise repeated prefill requests would hit the cache and
-# measure nothing.
+# No prompt caching and no speculative decoding anywhere (D9). The harness
+# refuses to start an engine whose cmd contains a draft/speculative flag.
+# Prompts are random and unique per request regardless.
+# Output length: min_tokens + max_tokens + ignore_eos are always sent;
+# engines that ignore those get extra controls below. forced_length = false
+# means the engine cannot guarantee the length, so short outputs are kept and
+# counted rather than excluded.
 
 [engines.mlx]
-cmd = "mlx_lm.server --model {model} --port {port}"
+cmd = "mlx_lm.server --model {model} --port {port} --prompt-cache-size 0"
 port = 8081
 version_cmd = "python -c 'import mlx_lm, mlx.core as mx; print(mlx_lm.__version__, mx.__version__)'"
+# mlx_lm.server has no ignore_eos/min_tokens: ban Qwen3's EOS ids instead
+extra_body = { logit_bias = { "151643" = -1e9, "151645" = -1e9 } }
+forced_length = true
 models = [
-  { label = "qwen-8b-4bit", id = "mlx-community/TBD-8B-4bit", size_b = 8, quant = "mlx-4bit-g64" },
+  { label = "qwen3-1.7b", id = "mlx-community/Qwen3-1.7B-4bit", size_b = 1.7, quant = "mlx-4bit" },
+  { label = "qwen3-4b", id = "mlx-community/Qwen3-4B-4bit", size_b = 4, quant = "mlx-4bit" },
+  { label = "qwen3-8b", id = "mlx-community/Qwen3-8B-4bit", size_b = 8, quant = "mlx-4bit" },
+  { label = "qwen3-14b", id = "mlx-community/Qwen3-14B-4bit", size_b = 14, quant = "mlx-4bit" },
+  { label = "qwen3-30b-a3b", id = "mlx-community/Qwen3-30B-A3B-4bit", size_b = 30, quant = "mlx-4bit" },
 ]
 
 [engines.llamacpp]
-cmd = "llama-server -m {model} --port {port} -ngl 99 -c {ctx} --parallel {parallel} --kv-unified"
+cmd = "llama-server -hf {model} --port {port} -ngl 99 -c {ctx} --parallel {parallel} --kv-unified"
 port = 8082
 version_cmd = "llama-server --version"
 extra_body = { cache_prompt = false }
+forced_length = true
 models = [
-  { label = "qwen-8b-q4km", id = "/path/to/TBD-8B-Q4_K_M.gguf", size_b = 8, quant = "Q4_K_M" },
+  { label = "qwen3-1.7b", id = "Qwen/Qwen3-1.7B-GGUF:Q4_K_M", size_b = 1.7, quant = "Q4_K_M" },
+  { label = "qwen3-4b", id = "Qwen/Qwen3-4B-GGUF:Q4_K_M", size_b = 4, quant = "Q4_K_M" },
+  { label = "qwen3-8b", id = "Qwen/Qwen3-8B-GGUF:Q4_K_M", size_b = 8, quant = "Q4_K_M" },
+  { label = "qwen3-14b", id = "Qwen/Qwen3-14B-GGUF:Q4_K_M", size_b = 14, quant = "Q4_K_M" },
+  { label = "qwen3-30b-a3b", id = "Qwen/Qwen3-30B-A3B-GGUF:Q4_K_M", size_b = 30, quant = "Q4_K_M" },
 ]
 
 [engines.vllm_metal]
 cmd = "vllm serve {model} --port {port} --max-model-len {ctx} --max-num-seqs {parallel} --no-enable-prefix-caching"
 port = 8083
 version_cmd = "python -c 'import vllm; print(vllm.__version__)'"
+forced_length = true
 models = [
-  { label = "qwen-8b-4bit", id = "mlx-community/TBD-8B-4bit", size_b = 8, quant = "mlx-4bit-g64" },
+  { label = "qwen3-1.7b", id = "mlx-community/Qwen3-1.7B-4bit", size_b = 1.7, quant = "mlx-4bit" },
+  { label = "qwen3-4b", id = "mlx-community/Qwen3-4B-4bit", size_b = 4, quant = "mlx-4bit" },
+  { label = "qwen3-8b", id = "mlx-community/Qwen3-8B-4bit", size_b = 8, quant = "mlx-4bit" },
+  { label = "qwen3-14b", id = "mlx-community/Qwen3-14B-4bit", size_b = 14, quant = "mlx-4bit" },
+  { label = "qwen3-30b-a3b", id = "mlx-community/Qwen3-30B-A3B-4bit", size_b = 30, quant = "mlx-4bit" },
 ]
 
 [engines.ollama]
 cmd = "ollama serve"
 port = 8084
 version_cmd = "ollama --version"
-served_model = "{model}"
-env = { OLLAMA_HOST = "127.0.0.1:8084", OLLAMA_NUM_PARALLEL = "8", OLLAMA_KEEP_ALIVE = "-1" }
+env = { OLLAMA_HOST = "127.0.0.1:8084", OLLAMA_NUM_PARALLEL = "8", OLLAMA_KEEP_ALIVE = "-1", OLLAMA_CONTEXT_LENGTH = "10240" }
+# Ollama's API has no ignore_eos, min_tokens or logit_bias: length cannot be forced.
+forced_length = false
 models = [
-  { label = "qwen-8b-default", id = "TBD:8b", size_b = 8, quant = "ollama-default" },
+  { label = "qwen3-1.7b", id = "qwen3:1.7b", size_b = 1.7, quant = "ollama-default" },
+  { label = "qwen3-4b", id = "qwen3:4b", size_b = 4, quant = "ollama-default" },
+  { label = "qwen3-8b", id = "qwen3:8b", size_b = 8, quant = "ollama-default" },
+  { label = "qwen3-14b", id = "qwen3:14b", size_b = 14, quant = "ollama-default" },
+  { label = "qwen3-30b-a3b", id = "qwen3:30b", size_b = 30, quant = "ollama-default" },
 ]

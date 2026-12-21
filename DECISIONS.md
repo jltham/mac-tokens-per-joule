@@ -65,3 +65,34 @@ Jin Lin's; Claude proposes options and pushback.
   how they fare on Mac."
 - **Note:** vllm-metal is the only engine built for continuous batching, so the
   concurrency sweep is where it should differ most from the other two.
+
+## D8. Model family: Qwen3 — 2026-12-21
+
+- **Decision:** Qwen3 1.7B, 4B, 8B, 14B and 30B-A3B (MoE), each engine's
+  default 4-bit (D4). One family keeps the architecture and tokenizer fixed
+  while size varies, and it ships in MLX, GGUF and Ollama formats.
+- **Reasoning (Jin Lin):** _to fill in_
+
+## D9. Load design: synthetic, unique, length-controlled — 2026-12-21
+
+- **Decision (Jin Lin):** "In hardware token measurement, the semantics of the
+  load doesn't really matter." No prompt caching, no speculative decoding.
+  Every request is unique, so even an unnoticed cache gets a low hit rate.
+  Input and output lengths scale independently, controlled with
+  min_tokens / max_tokens / ignore_eos.
+- **Implementation:**
+  - Prompts are random token sequences of an exact length under the Qwen3
+    tokenizer, freshly seeded per request (no shared first token).
+    Generated before each measured window, never inside it.
+  - Input sweep 128 / 512 / 2048 / 8192 at output 256; output sweep
+    64 / 256 / 1024 at input 512; concurrency 1 / 2 / 4 / 8 at (512, 256).
+  - Caching off by flag in every engine; the harness refuses to launch an
+    engine command that contains a draft/speculative flag.
+  - Prefill/decode split (D5) comes from fitting energy per request
+    E = a + b·ISL + c·OSL across the two sweeps; 1/b and 1/c are input and
+    output tokens per joule. Residuals reported, since attention cost makes
+    this only approximately linear.
+- **Engine gaps found:** mlx_lm.server has no ignore_eos/min_tokens, so EOS ids
+  are banned with logit_bias instead. Ollama's API has none of the three, so
+  its output length cannot be forced: short outputs are counted and
+  reported rather than excluded, and this is stated as a limitation.

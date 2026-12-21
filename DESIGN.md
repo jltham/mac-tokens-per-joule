@@ -76,3 +76,17 @@ Engines (D7): mlx-lm (`mlx_lm.server`), llama.cpp (`llama-server`), vllm-metal (
 - **Quant formats are not equal**: MLX 4-bit (group 64) vs GGUF Q4_K_M differ
   in bits per weight and quality. Equal names ≠ equal work.
 - **powermetrics needs sudo** and its own sampling costs a little power.
+
+## Implementation notes (added while building)
+
+- **Prefix caching would fake prefill.** Repeating one prompt lets engines reuse
+  the cached prefix, so "prefill" would do almost nothing. Every request gets a
+  unique first line, and caching is disabled in each engine's flags.
+- **Fixed output length is not guaranteed everywhere.** `ignore_eos` is honoured
+  by llama.cpp and vLLM; mlx-lm and Ollama may stop at EOS. Tokens/J uses
+  actual generated tokens, so the metric stays valid, but per-request work can
+  differ. The decode prompt asks for a long essay to make early stops rare.
+- **Unit of randomisation = one model load** (engine × model × repeat), not a
+  single cell, so a repeat includes load variance. With ~40 engine-model
+  combinations × 5 repeats at ~7 min, the full matrix is closer to 20-25 h than
+  15 h. Trim models or repeats in the config if needed.

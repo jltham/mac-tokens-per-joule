@@ -1,0 +1,60 @@
+# Copy to configs/m4.toml and fill in. Paths in [prompts] are relative to this file's dir.
+# Model choice is still an open decision (D8) — the ids below are placeholders.
+
+[run]
+seed = 20261221
+repeats = 5
+concurrency = [1, 2, 4, 8]
+ctx = 4096
+idle_seconds = 60
+prefill_seconds = 30
+decode_seconds = 60
+decode_max_tokens = 512
+powermetrics_interval_ms = 200
+
+[prompts]
+prefill_file = "../prompts/prefill_v1.txt"
+decode_file = "../prompts/decode_v1.txt"
+
+[wall]
+host = "192.168.1.50"      # Shelly plug IP on your LAN
+interval_s = 1.0
+
+# Prefix/prompt caching is OFF everywhere: every request also gets a unique
+# first line, otherwise repeated prefill requests would hit the cache and
+# measure nothing.
+
+[engines.mlx]
+cmd = "mlx_lm.server --model {model} --port {port}"
+port = 8081
+version_cmd = "python -c 'import mlx_lm, mlx.core as mx; print(mlx_lm.__version__, mx.__version__)'"
+models = [
+  { label = "qwen-8b-4bit", id = "mlx-community/TBD-8B-4bit", size_b = 8, quant = "mlx-4bit-g64" },
+]
+
+[engines.llamacpp]
+cmd = "llama-server -m {model} --port {port} -ngl 99 -c {ctx} --parallel {parallel} --kv-unified"
+port = 8082
+version_cmd = "llama-server --version"
+extra_body = { cache_prompt = false }
+models = [
+  { label = "qwen-8b-q4km", id = "/path/to/TBD-8B-Q4_K_M.gguf", size_b = 8, quant = "Q4_K_M" },
+]
+
+[engines.vllm_metal]
+cmd = "vllm serve {model} --port {port} --max-model-len {ctx} --max-num-seqs {parallel} --no-enable-prefix-caching"
+port = 8083
+version_cmd = "python -c 'import vllm; print(vllm.__version__)'"
+models = [
+  { label = "qwen-8b-4bit", id = "mlx-community/TBD-8B-4bit", size_b = 8, quant = "mlx-4bit-g64" },
+]
+
+[engines.ollama]
+cmd = "ollama serve"
+port = 8084
+version_cmd = "ollama --version"
+served_model = "{model}"
+env = { OLLAMA_HOST = "127.0.0.1:8084", OLLAMA_NUM_PARALLEL = "8", OLLAMA_KEEP_ALIVE = "-1" }
+models = [
+  { label = "qwen-8b-default", id = "TBD:8b", size_b = 8, quant = "ollama-default" },
+]
